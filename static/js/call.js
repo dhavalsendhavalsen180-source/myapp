@@ -80,6 +80,9 @@ function createPeer() {
 
   };
 
+  pc.oniceconnectionstatechange = () => {
+      console.log("ICE STATE:", pc.iceConnectionState);
+  };
   pc.onconnectionstatechange = () => {
 
     console.log("STATE:", pc.connectionState);

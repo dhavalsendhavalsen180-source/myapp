@@ -14,7 +14,17 @@ body{margin:0;background:#000;color:#fff;font-family:Inter}
 
 video#cam{
   position:absolute;inset:0;width:100%;height:100%;
-  object-fit:cover;transform:scaleX(-1);
+  object-fit:cover;
+}
+
+canvas#gpu{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:none;
+  z-index:2;
 }
 
 .topbar{
@@ -95,6 +105,7 @@ video#cam{
 
   <div class="camera-area">
       <video id="cam" autoplay playsinline muted></video>
+      <canvas id="gpu"></canvas>
 
       <div class="topbar">
         <a href="/posts/feed" class="icon-btn">⬅</a>
@@ -150,12 +161,21 @@ async function startCamera(){
     stream?.getTracks().forEach(t=>t.stop());
 
     stream = await navigator.mediaDevices.getUserMedia({
-      video:{ facingMode: front ? "user" : "environment" },
+      video: {
+        facingMode: front ? "user" : "environment",
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
+        frameRate: { ideal: 30, max: 30 }
+      },
       audio: mode === "reel"
     });
 
     video.srcObject = stream;
     await video.play();
+
+    if (window.insChatLiveHDActive && window.refreshInsChatLiveHD) {
+      await window.refreshInsChatLiveHD();
+    }
 
   } catch (e) {
     showCreateModal(
@@ -177,12 +197,31 @@ function face(num){ return `https://i.pravatar.cc/200?img=${num}` }
 
 const filters=[
  { id:"none",label:"Normal", img:face(10), css:"none" },
+ {
+   id:"livehd",
+   label:"💎 LIVE HD",
+   img:face(60),
+   css:"none",
+   liveHD:true
+ },
  { id:"warm",label:"Warm", img:face(15), css:"sepia(.2) contrast(1.05) saturate(1.1)" },
  { id:"cool",label:"Cool", img:face(20), css:"hue-rotate(190deg) saturate(1.2)" },
  { id:"vivid",label:"Vivid", img:face(25), css:"contrast(1.2) saturate(1.4)" },
  { id:"mono",label:"Mono", img:face(30), css:"grayscale(1)" },
  { id:"soft",label:"Soft", img:face(35), css:"brightness(1.05) contrast(.95)" },
  { id:"gold",label:"Golden", img:face(40), css:"sepia(.25) saturate(1.3)" },
+ {
+   id:"ultra",
+   label:"💎 ULTRA HD",
+   img:face(50),
+   css:"contrast(1.12) saturate(1.18) brightness(1.04)"
+ },
+ {
+   id:"truepro",
+   label:"💎 TRUE PRO",
+   img:face(55),
+   css:"contrast(1.18) saturate(1.28) brightness(1.04)"
+ },
  { id:"dream",label:"Dream", img:face(45), css:"brightness(1.06) blur(.5px)" }
 ];
 
@@ -193,11 +232,55 @@ filters.forEach((f,i)=>{
   let box=document.createElement("div");
   box.className="filter"+(i===0?" active":"");
   box.innerHTML=`<img src="${f.img}"/><p>${f.label}</p>`;
-  box.onclick=()=>{
-    currentFilter = f.css;
-    video.style.filter = currentFilter;
+  box.onclick = async ()=>{
     document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));
     box.classList.add("active");
+
+    const gpu = document.getElementById("gpu");
+
+    if (f.liveHD) {
+      try {
+        if (window.insChatLiveHDReady) {
+          await window.insChatLiveHDReady;
+        }
+
+        if (typeof window.startInsChatLiveHD !== "function") {
+          throw new Error(
+            window.insChatLiveHDError || "LIVE HD module load nahi hua."
+          );
+        }
+
+        video.style.filter = "none";
+        currentFilter = "none";
+
+        await window.startInsChatLiveHD();
+
+        video.style.display = "none";
+        gpu.style.display = "block";
+
+      } catch (err) {
+        gpu.style.display = "none";
+        video.style.display = "block";
+
+        document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));
+        document.querySelector('.filter')?.classList.add("active");
+
+        console.error("LIVE HD Error:", err);
+        alert("LIVE HD start nahi hua: " + err.message);
+      }
+
+      return;
+    }
+
+    if (window.stopInsChatLiveHD) {
+      window.stopInsChatLiveHD();
+    }
+
+    if (gpu) gpu.style.display = "none";
+
+    video.style.display = "block";
+    currentFilter = f.css;
+    video.style.filter = currentFilter;
   };
   fl.appendChild(box);
 });
@@ -237,36 +320,108 @@ document.getElementById("capture").onclick = ()=>{
   }
 };
 
+function sharpenPhoto(canvas) {
+  const ctx = canvas.getContext("2d", {
+    willReadFrequently: true
+  });
+
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // बहुत बड़ी फोटो पर फोन की मेमोरी सुरक्षित रखें
+  if (w * h > 12000000) return;
+
+  const image = ctx.getImageData(0, 0, w, h);
+  const src = new Uint8ClampedArray(image.data);
+  const dst = image.data;
+
+  const strength = 0.30;
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4;
+
+      for (let c = 0; c < 3; c++) {
+        const center = src[i + c];
+
+        const around = (
+          src[i - 4 + c] +
+          src[i + 4 + c] +
+          src[i - w * 4 + c] +
+          src[i + w * 4 + c]
+        ) / 4;
+
+        dst[i + c] = Math.max(0, Math.min(255,
+          center + (center - around) * strength
+        ));
+      }
+    }
+  }
+
+  ctx.putImageData(image, 0, 0);
+}
+
 /* PHOTO */
 function capturePhoto(){
-  const c=document.createElement("canvas");
-  c.width=video.videoWidth;
-  c.height=video.videoHeight;
+  const gpu = document.getElementById("gpu");
+  const liveHDOn =
+    window.insChatLiveHDActive === true &&
+    gpu &&
+    getComputedStyle(gpu).display !== "none";
 
-  const ctx=c.getContext("2d");
-  ctx.translate(c.width,0);
-  ctx.scale(-1,1);
-  ctx.filter = currentFilter;
-  ctx.drawImage(video,0,0,c.width,c.height);
+  const source = liveHDOn ? gpu : video;
+
+  const c = document.createElement("canvas");
+  c.width = source.width || video.videoWidth;
+  c.height = source.height || video.videoHeight;
+
+  if (!c.width || !c.height) {
+    alert("Camera abhi ready nahi hai. Dobara try karo.");
+    return;
+  }
+
+  const ctx = c.getContext("2d");
+
+  if (!liveHDOn) {
+    ctx.filter = currentFilter;
+  }
+
+  ctx.drawImage(source, 0, 0, c.width, c.height);
+
+  if (!liveHDOn) {
+    sharpenPhoto(c);
+  }
 
   c.toBlob(b=>{
-    const fd=new FormData();
+    if (!b) {
+      alert("Photo capture nahi ho paya.");
+      return;
+    }
+
+    const fd = new FormData();
     fd.append("media", b, "photo.jpg");
 
-     fetch(
-       "/create/editor?mode=" + encodeURIComponent(mode) +
-       "&original_audio_id=" + encodeURIComponent(selectedOriginalAudio) +
-       "&music_id=" + encodeURIComponent(selectedMusic),
-       {
-         method: "POST",
-         body: fd
-       }
-     )
+    fetch(
+      "/create/editor?mode=" + encodeURIComponent(mode) +
+      "&original_audio_id=" + encodeURIComponent(selectedOriginalAudio) +
+      "&music_id=" + encodeURIComponent(selectedMusic),
+      {
+        method: "POST",
+        body: fd
+      }
+    )
+    .then(r=>{
+      if (!r.ok) throw new Error("Photo upload failed");
+      location.href = r.url;
+    })
+    .catch(err=>{
+      console.error(err);
+      alert("Photo upload nahi hua. Dobara try karo.");
+    });
 
-      .then(r=>location.href=r.url);
-
-  },"image/jpeg",0.92);
+  }, "image/jpeg", 0.92);
 }
+
 
 /* RECORD REEL */
 function startRecording(){
@@ -476,6 +631,67 @@ document.addEventListener("keydown", function (event) {
     closeCreateModal();
   }
 });
+</script>
+
+<script type="module">
+let liveHDEngine = null;
+
+window.insChatLiveHDActive = false;
+window.insChatLiveHDError = "";
+
+window.insChatLiveHDReady = (async function () {
+  try {
+    const { enableSnapRemini } =
+      await import("/static/js/facefilter_pro.js");
+
+    window.startInsChatLiveHD = async function () {
+      const video = document.getElementById("cam");
+      const gpu = document.getElementById("gpu");
+
+      if (!video || !gpu || video.readyState < 2 || !video.videoWidth) {
+        throw new Error("Camera is not ready");
+      }
+
+      if (!liveHDEngine) {
+        liveHDEngine = await enableSnapRemini({
+          disableFaceMask: true,
+          enableFaceMesh: false
+        });
+      }
+
+      liveHDEngine.resume();
+      await liveHDEngine.setFilter("beauty");
+      await liveHDEngine.refresh();
+
+      window.insChatLiveHDActive = true;
+      return true;
+    };
+
+    window.refreshInsChatLiveHD = async function () {
+      if (!liveHDEngine || !window.insChatLiveHDActive) return;
+
+      liveHDEngine.resume();
+      await liveHDEngine.refresh();
+    };
+
+    window.stopInsChatLiveHD = function () {
+      window.insChatLiveHDActive = false;
+
+      if (liveHDEngine) {
+        liveHDEngine.pause();
+      }
+    };
+
+    return true;
+
+  } catch (err) {
+    window.insChatLiveHDError =
+      err.stack || err.message || String(err);
+
+    console.error("LIVE HD MODULE ERROR:", err);
+    return false;
+  }
+})();
 </script>
 
 </body>

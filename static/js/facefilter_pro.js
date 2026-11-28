@@ -49,37 +49,33 @@ function makeNeutralLUT(){
 /* Build shader material (WebGL2 style shader using texture()) */
 function buildMaterial(videoTex, w=1280, h=720){
   const mat = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3,
     uniforms: {
       frame: { value: videoTex },
       lutTex: { value: neutralLUT },
-      smooth: { value: DEFAULTS.smooth },
+      smoothAmount: { value: DEFAULTS.smooth },
       clarity: { value: DEFAULTS.clarity },
       detail: { value: DEFAULTS.detail },
       hdr: { value: DEFAULTS.hdr },
-      lutStrength: { value: DEFAULTS.lutStrength },
+      lutStrength: { value: 0.0 },
       res: { value: new THREE.Vector2(w,h) },
       time: { value: 0.0 }
     },
-    vertexShader: `#version 300 es
-      in vec3 position;
-      in vec2 uv;
-      out vec2 vUv;
+    vertexShader: `
+      varying vec2 vUv;
       void main(){
         vUv = uv;
         gl_Position = vec4(position, 1.0);
       }
     `,
-    fragmentShader: `#version 300 es
+    fragmentShader: `
       precision highp float;
-      in vec2 vUv;
-      out vec4 outColor;
+      varying vec2 vUv;
 
       uniform sampler2D frame;
       uniform sampler2D lutTex;
       uniform vec2 res;
 
-      uniform float smooth;
+      uniform float smoothAmount;
       uniform float clarity;
       uniform float detail;
       uniform float hdr;
@@ -90,33 +86,33 @@ function buildMaterial(videoTex, w=1280, h=720){
 
       vec3 blur13(vec2 uv, vec2 texel){
         vec3 c = vec3(0.0);
-        c += texture(frame, uv + vec2(0.0, texel.y)).rgb * 0.15;
-        c += texture(frame, uv - vec2(0.0, texel.y)).rgb * 0.15;
-        c += texture(frame, uv + vec2(texel.x, 0.0)).rgb * 0.15;
-        c += texture(frame, uv - vec2(texel.x, 0.0)).rgb * 0.15;
-        c += texture(frame, uv).rgb * 0.40;
+        c += texture2D(frame, uv + vec2(0.0, texel.y)).rgb * 0.15;
+        c += texture2D(frame, uv - vec2(0.0, texel.y)).rgb * 0.15;
+        c += texture2D(frame, uv + vec2(texel.x, 0.0)).rgb * 0.15;
+        c += texture2D(frame, uv - vec2(texel.x, 0.0)).rgb * 0.15;
+        c += texture2D(frame, uv).rgb * 0.40;
         return c;
       }
 
       void main(){
         vec2 texel = 1.0 / res;
-        vec3 base = texture(frame, vUv).rgb;
+        vec3 base = texture2D(frame, vUv).rgb;
 
         vec3 blurSkin = blur13(vUv, texel);
         float diff = abs(luma(base) - luma(blurSkin));
         float edgeW = 1.0 - smoothstep(0.02, 0.08, diff);
 
-        vec3 smoothCol = mix(base, blurSkin, smooth * edgeW);
+        vec3 smoothCol = mix(base, blurSkin, smoothAmount * edgeW);
         vec3 sharp = smoothCol + (smoothCol - blurSkin) * clarity;
         vec3 mixed = mix(smoothCol, sharp, clarity);
 
         mixed += mixed * detail * 0.2;
         mixed = pow(mixed, vec3(1.0 - hdr));
 
-        vec3 lutSample = texture(lutTex, vUv).rgb;
+        vec3 lutSample = texture2D(lutTex, vUv).rgb;
         mixed = mix(mixed, lutSample, lutStrength);
 
-        outColor = vec4(clamp(mixed, 0.0, 1.0), 1.0);
+        gl_FragColor = vec4(clamp(mixed, 0.0, 1.0), 1.0);
       }
     `
   });
@@ -147,13 +143,22 @@ export async function enableSnapRemini(options = {}) {
 
   neutralLUT = neutralLUT || makeNeutralLUT();
 
-  // Try to create WebGL2 context; fall back to default if unavailable
+  // Create WebGL1 context
   let context = null;
   try{
-    context = gpuCanvas.getContext('webgl2', { antialias: true, alpha: true });
+    context = gpuCanvas.getContext('webgl', { antialias: true, alpha: true });
   }catch(e){}
-  // if webgl2 not available, let Three create (it will fallback) — but our shader uses GLSL3; try WebGL2 first
-  renderer = new THREE.WebGLRenderer({ canvas: gpuCanvas, context: context || undefined, antialias: true, alpha: true });
+
+  if (!context) {
+    throw new Error('WebGL1 context not available');
+  }
+
+  renderer = new THREE.WebGL1Renderer({
+    canvas: gpuCanvas,
+    context: context,
+    antialias: true,
+    alpha: true
+  });
   renderer.setPixelRatio(window.devicePixelRatio || 1);
 
   const w = videoEl.videoWidth || gpuCanvas.clientWidth || 640;
@@ -161,7 +166,8 @@ export async function enableSnapRemini(options = {}) {
   renderer.setSize(w, h, false);
 
   scene = new THREE.Scene();
-  camera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,10);
+  camera.position.z = 1;
 
   // create VideoTexture (Three has internal safety for not-ready video)
   videoTexture = new THREE.VideoTexture(videoEl);
@@ -183,16 +189,29 @@ export async function enableSnapRemini(options = {}) {
     }
   });
 
-  // Animate loop
+  // Animate loop with pause/resume
   let prev = performance.now();
+  let animationId = null;
+  let running = true;
+
   function loop(){
-    requestAnimationFrame(loop);
+    if(!running) return;
+
+    animationId = requestAnimationFrame(loop);
+
     const now = performance.now();
-    const dt = (now - prev) / 1000; prev = now;
+    const dt = (now - prev) / 1000;
+    prev = now;
+
     if(material && material.uniforms){
-      if(material.uniforms.frame && material.uniforms.frame.value) material.uniforms.frame.value.needsUpdate = true;
-      if(material.uniforms.time) material.uniforms.time.value += dt;
+      if(material.uniforms.frame && material.uniforms.frame.value){
+        material.uniforms.frame.value.needsUpdate = true;
+      }
+      if(material.uniforms.time){
+        material.uniforms.time.value += dt;
+      }
     }
+
     renderer.render(scene, camera);
   }
   loop();
@@ -232,11 +251,72 @@ export async function enableSnapRemini(options = {}) {
 
   // control handle
   const handle = {
+
+    pause: ()=>{
+      running = false;
+      if(animationId !== null){
+        cancelAnimationFrame(animationId);
+        animationId = null;
+      }
+    },
+
+    resume: ()=>{
+      if(running) return;
+      running = true;
+      prev = performance.now();
+      loop();
+    },
+
     setFilter: async (name)=>{
       await applyProFilter(name);
     },
     applyLUT: async (url)=>{
       await applyLUT(url);
+    },
+    refresh: async ()=>{
+      if (!videoEl || !renderer) {
+        throw new Error("GPU engine ready nahi hai");
+      }
+
+      if (videoEl.readyState < 2 || !videoEl.videoWidth) {
+        await new Promise((resolve, reject)=>{
+          const timer = setTimeout(()=>{
+            cleanup();
+            reject(new Error("Camera refresh timeout"));
+          }, 5000);
+
+          function cleanup(){
+            clearTimeout(timer);
+            videoEl.removeEventListener("loadeddata", ready);
+          }
+
+          function ready(){
+            cleanup();
+            resolve();
+          }
+
+          videoEl.addEventListener("loadeddata", ready, {once:true});
+        });
+      }
+
+      const w = videoEl.videoWidth;
+      const h = videoEl.videoHeight;
+
+      if (!w || !h) {
+        throw new Error("Camera resolution nahi mili");
+      }
+
+      renderer.setSize(w, h, false);
+
+      if (material?.uniforms?.res) {
+        material.uniforms.res.value.set(w, h);
+      }
+
+      if (videoTexture) {
+        videoTexture.needsUpdate = true;
+      }
+
+      renderer.render(scene, camera);
     },
     toggleCamera: async ()=>{
       // just reload page is simplest, but try flipping facingMode if possible
@@ -269,6 +349,7 @@ export async function applyLUT(url){
   }
   if(!url){
     material.uniforms.lutTex.value = neutralLUT || makeNeutralLUT();
+    material.uniforms.lutStrength.value = 0.0;
     return;
   }
   const loader = new THREE.TextureLoader();
@@ -276,6 +357,7 @@ export async function applyLUT(url){
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     material.uniforms.lutTex.value = tex;
+    material.uniforms.lutStrength.value = DEFAULTS.lutStrength;
   }, undefined, (err)=>{
     console.warn('applyLUT failed', err);
     material.uniforms.lutTex.value = neutralLUT || makeNeutralLUT();
@@ -286,7 +368,7 @@ export async function applyLUT(url){
 export async function applyProFilter(name){
   if(!material || !material.uniforms) return;
   const p = PRESETS[name] || PRESETS['beauty'] || PRESETS['none'];
-  material.uniforms.smooth.value = p.smooth;
+  material.uniforms.smoothAmount.value = p.smooth;
   material.uniforms.clarity.value = p.clarity;
   material.uniforms.detail.value = p.detail;
   material.uniforms.hdr.value = p.hdr;
