@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Create • InsChat</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+body{margin:0;background:#000;color:#fff;font-family:Inter}
+.create-shell{height:100vh;display:flex;flex-direction:column}
+.camera-area{flex:1;position:relative;background:#000;overflow:hidden}
+
+video#cam{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;
+}
+
+canvas#gpu{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:none;
+  z-index:2;
+}
+
+.topbar{
+  position:absolute;top:12px;left:12px;right:12px;
+  display:flex;justify-content:space-between;align-items:center;
+  z-index:20;
+}
+.icon-btn{
+  width:42px;height:42px;border-radius:999px;
+  background:rgba(255,255,255,0.08);
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;cursor:pointer;
+}
+
+.filters{
+  height:110px;background:#05090d;
+  display:flex;overflow-x:auto;gap:12px;padding:10px 12px;
+  white-space:nowrap
+}
+.filter{
+  width:85px;text-align:center;color:#ddd;font-size:12px;cursor:pointer
+}
+.filter img{
+  width:75px;height:75px;object-fit:cover;border-radius:15px
+}
+.filter.active img{border:2px solid #fff;}
+
+.bottom-controls{
+  height:110px;
+  display:flex;
+  justify-content:center;
+  gap:45px;
+  align-items:center;
+  background:linear-gradient(to top,rgba(0,0,0,0.9),transparent);
+}
+.capture-btn{
+  width:85px;height:85px;border:5px solid #fff;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+}
+.capture-inner{
+  width:58px;height:58px;background:#fff;border-radius:50%
+}
+
+.gallery-btn,.switch-btn{
+  width:50px;height:50px;border-radius:14px;
+  background:#222;
+  display:flex;align-items:center;justify-content:center;
+  font-size:22px;cursor:pointer;
+}
+
+.mode-tabs{
+  height:60px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:22px;
+  background:#05090d;
+  font-weight:bold;
+}
+
+.mode{
+  padding:10px 18px;
+  border-radius:16px;
+  cursor:pointer;
+  color:rgba(255,255,255,0.6);
+}
+.mode.active{
+  color:white;
+  background:rgba(255,255,255,0.1);
+}
+</style>
+</head>
+
+<body>
+
+<div class="create-shell">
+
+  <div class="camera-area">
+      <video id="cam" autoplay playsinline muted></video>
+      <canvas id="gpu"></canvas>
+
+      <div class="topbar">
+        <a href="/posts/feed" class="icon-btn">⬅</a>
+        <div class="flex gap-3">
+          <div class="icon-btn" id="flipCam">🔁</div>
+        </div>
+      </div>
+  </div>
+
+  <div class="mode-tabs">
+    <div class="mode active" data-mode="post">POST</div>
+    <div class="mode" data-mode="story">STORY</div>
+    <div class="mode" data-mode="reel">REEL</div>
+  </div>
+
+  <div id="filterList" class="filters"></div>
+
+  <div class="bottom-controls">
+      <div class="gallery-btn" id="openGallery">🖼</div>
+
+      <div class="capture-btn" id="capture">
+        <div class="capture-inner"></div>
+      </div>
+
+      <div class="switch-btn" id="recordStatus">⏺</div>
+  </div>
+
+</div>
+
+<input type="file" hidden id="galleryInput" accept="image/*,video/*"/>
+
+<div id="filterBar" class="flex overflow-x-auto gap-2 p-2 bg-white shadow-md rounded-lg">
+
+<script>
+let video = document.getElementById("cam");
+let stream = null;
+let front = true;
+
+let mode = "{{ mode or 'post' }}";
+
+const selectedOriginalAudio =
+  "{{ original_audio_id or '' }}";
+
+const selectedMusic =
+  "{{ music_id or '' }}";
+
+let mediaRecorder = null;
+let recording = false;
+let chunks = [];
+
+async function startCamera(){
+  try{
+    stream?.getTracks().forEach(t=>t.stop());
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: front ? "user" : "environment",
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
+        frameRate: { ideal: 30, max: 30 }
+      },
+      audio: mode === "reel"
+    });
+
+    video.srcObject = stream;
+    await video.play();
+
+  } catch (e) {
+    showCreateModal(
+      "Camera Access",
+      "InsChat ko camera use karne ki permission chahiye. Permission allow karke dobara try karo.",
+      "📸",
+      "Try Again",
+      () => startCamera()
+    );
+
+    console.log("Camera access error:", e);
+  }
+}
+
+startCamera();
+
+/* FILTERS */
+function face(num){ return `https://i.pravatar.cc/200?img=${num}` }
+
+const filters=[
+ { id:"none",label:"Normal", img:face(10), css:"none" },
+ {
+   id:"livehd",
+   label:"💎 LIVE HD",
+   img:face(60),
+   css:"none",
+   liveHD:true
+ },
+ { id:"warm",label:"Warm", img:face(15), css:"sepia(.2) contrast(1.05) saturate(1.1)" },
+ { id:"cool",label:"Cool", img:face(20), css:"hue-rotate(190deg) saturate(1.2)" },
+ { id:"vivid",label:"Vivid", img:face(25), css:"contrast(1.2) saturate(1.4)" },
+ { id:"mono",label:"Mono", img:face(30), css:"grayscale(1)" },
+ { id:"soft",label:"Soft", img:face(35), css:"brightness(1.05) contrast(.95)" },
+ { id:"gold",label:"Golden", img:face(40), css:"sepia(.25) saturate(1.3)" },
+ {
+   id:"ultra",
+   label:"💎 ULTRA HD",
+   img:face(50),
+   css:"contrast(1.12) saturate(1.18) brightness(1.04)"
+ },
+ {
+   id:"truepro",
+   label:"💎 TRUE PRO",
+   img:face(55),
+   css:"contrast(1.18) saturate(1.28) brightness(1.04)"
+ },
+ { id:"dream",label:"Dream", img:face(45), css:"brightness(1.06) blur(.5px)" }
+];
+
+const fl=document.getElementById("filterList");
+let currentFilter = "none";
+
+filters.forEach((f,i)=>{
+  let box=document.createElement("div");
+  box.className="filter"+(i===0?" active":"");
+  box.innerHTML=`<img src="${f.img}"/><p>${f.label}</p>`;
+  box.onclick = async ()=>{
+    document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));
+    box.classList.add("active");
+
+    const gpu = document.getElementById("gpu");
+
+    if (f.liveHD) {
+      try {
+        await window.startInsChatLiveHD();
+
+        video.style.display = "none";
+        gpu.style.display = "block";
+        video.style.filter = "none";
+        currentFilter = "none";
+
+      } catch (err) {
+        gpu.style.display = "none";
+        video.style.display = "block";
+
+        document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));
+        document.querySelector('.filter')?.classList.add("active");
+
+        console.error("LIVE HD Error:", err);
+        alert("LIVE HD start nahi hua: " + err.message);
+      }
+
+      return;
+    }
+
+    if (window.stopInsChatLiveHD) {
+      window.stopInsChatLiveHD();
+    }
+
+    if (gpu) gpu.style.display = "none";
+
+    video.style.display = "block";
+    currentFilter = f.css;
+    video.style.filter = currentFilter;
+  };
+  fl.appendChild(box);
+});
+
+/* MODE SWITCH */
+document.querySelectorAll(".mode").forEach(m=>{
+  m.onclick = ()=>{
+    document.querySelectorAll(".mode").forEach(x=>x.classList.remove("active"));
+    m.classList.add("active");
+    mode = m.dataset.mode;
+
+    if(recording){
+      recording = false;
+      mediaRecorder?.stop();
+    }
+
+    startCamera();
+  };
+});
+
+/* FLIP CAMERA */
+document.getElementById("flipCam").onclick = ()=>{
+  front = !front;
+  startCamera();
+};
+
+/* CAPTURE BUTTON */
+document.getElementById("capture").onclick = ()=>{
+  if(mode === "reel"){
+    if(!recording){
+      startRecording();
+    }else{
+      stopRecording();
+    }
+  }else{
+    capturePhoto();
+  }
+};
+
+function sharpenPhoto(canvas) {
+  const ctx = canvas.getContext("2d", {
+    willReadFrequently: true
+  });
+
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // बहुत बड़ी फोटो पर फोन की मेमोरी सुरक्षित रखें
+  if (w * h > 12000000) return;
+
+  const image = ctx.getImageData(0, 0, w, h);
+  const src = new Uint8ClampedArray(image.data);
+  const dst = image.data;
+
+  const strength = 0.30;
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4;
+
+      for (let c = 0; c < 3; c++) {
+        const center = src[i + c];
+
+        const around = (
+          src[i - 4 + c] +
+          src[i + 4 + c] +
+          src[i - w * 4 + c] +
+          src[i + w * 4 + c]
+        ) / 4;
+
+        dst[i + c] = Math.max(0, Math.min(255,
+          center + (center - around) * strength
+        ));
+      }
+    }
+  }
+
+  ctx.putImageData(image, 0, 0);
+}
+
+/* PHOTO */
+function capturePhoto(){
+  const gpu = document.getElementById("gpu");
+  const liveHDOn = gpu && gpu.style.display !== "none";
+
+  const source = liveHDOn ? gpu : video;
+
+  const c = document.createElement("canvas");
+  c.width = source.width || video.videoWidth;
+  c.height = source.height || video.videoHeight;
+
+  if (!c.width || !c.height) {
+    alert("Camera abhi ready nahi hai. Dobara try karo.");
+    return;
+  }
+
+  const ctx = c.getContext("2d");
+
+  if (!liveHDOn) {
+    ctx.filter = currentFilter;
+  }
+
+  ctx.drawImage(source, 0, 0, c.width, c.height);
+
+  sharpenPhoto(c);
+
+  c.toBlob(b=>{
+    if (!b) {
+      alert("Photo capture nahi ho paya.");
+      return;
+    }
+
+    const fd = new FormData();
+    fd.append("media", b, "photo.jpg");
+
+    fetch(
+      "/create/editor?mode=" + encodeURIComponent(mode) +
+      "&original_audio_id=" + encodeURIComponent(selectedOriginalAudio) +
+      "&music_id=" + encodeURIComponent(selectedMusic),
+      {
+        method: "POST",
+        body: fd
+      }
+    )
+    .then(r=>{
+      if (!r.ok) throw new Error("Photo upload failed");
+      location.href = r.url;
+    })
+    .catch(err=>{
+      console.error(err);
+      alert("Photo upload nahi hua. Dobara try karo.");
+    });
+
+  }, "image/jpeg", 0.92);
+}
+
+
+/* RECORD REEL */
+function startRecording(){
+  if (!stream) {
+    showCreateModal(
+      "Camera Not Ready",
+      "Camera abhi start nahi hua. Camera permission allow karke dobara try karo.",
+      "📷",
+      "Try Again",
+      () => startCamera()
+    );
+
+    return;
+  }
+
+  chunks = [];
+
+  try{
+    mediaRecorder = new MediaRecorder(stream, {mimeType:"video/webm"});
+  }catch(e){
+    alert("Recording not supported in this browser!");
+    console.log(e);
+    return;
+  }
+
+  mediaRecorder.ondataavailable = (e)=>{
+    if(e.data && e.data.size > 0) chunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = ()=>{
+    const blob = new Blob(chunks, {type:"video/webm"});
+    const fd = new FormData();
+    fd.append("media", blob, "reel.webm");
+
+    fetch(
+      "/create/editor?mode=" + encodeURIComponent(mode) +
+      "&original_audio_id=" + encodeURIComponent(selectedOriginalAudio) +
+      "&music_id=" + encodeURIComponent(selectedMusic),
+      {
+        method: "POST",
+        body: fd
+      }
+    )
+      .then(r=>location.href=r.url);
+  };
+
+  mediaRecorder.start();
+  recording = true;
+
+  document.getElementById("recordStatus").innerText = "⏹";
+}
+
+function stopRecording(){
+  if(mediaRecorder){
+    mediaRecorder.stop();
+  }
+  recording = false;
+  document.getElementById("recordStatus").innerText = "⏺";
+}
+
+/* GALLERY PICK */
+const galleryInput = document.getElementById("galleryInput");
+
+document.getElementById("openGallery").onclick = () => {
+  showCreateModal(
+    "Choose Your Media",
+    "Gallery se photo ya video select karke apni post, story ya reel banao.",
+    "🖼️",
+    "Choose Photos",
+    () => galleryInput.click()
+  );
+};
+
+galleryInput.onchange=e=>{
+  let f=e.target.files[0];
+  if(!f) return;
+
+  const fd=new FormData();
+  fd.append("media",f);
+
+  fetch(
+    "/create/editor?mode=" + encodeURIComponent(mode) +
+    "&original_audio_id=" + encodeURIComponent(selectedOriginalAudio) +
+    "&music_id=" + encodeURIComponent(selectedMusic),
+    {
+      method: "POST",
+      body: fd
+    }
+  )
+    .then(r=>location.href=r.url);
+};
+</script>
+
+<!-- INSCHAT PREMIUM CAMERA / GALLERY MODAL -->
+<div id="createPermissionModal"
+     class="hidden fixed inset-0 z-[99999] items-center justify-center
+            bg-black/70 backdrop-blur-md p-4">
+
+  <div class="w-full max-w-sm overflow-hidden rounded-3xl bg-white text-gray-800 shadow-2xl"
+       style="animation:createModalIn .22s ease-out">
+
+    <div class="bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600
+                px-6 py-7 text-center text-white">
+
+      <div id="createModalIcon"
+           class="mx-auto mb-3 flex h-16 w-16 items-center justify-center
+                  rounded-full bg-white/20 text-4xl">
+        📸
+      </div>
+
+      <h2 id="createModalTitle" class="text-2xl font-extrabold">
+        Camera Access
+      </h2>
+
+      <p id="createModalMessage"
+         class="mt-2 text-sm leading-6 text-white/90">
+        Camera permission required.
+      </p>
+    </div>
+
+    <div class="p-6">
+      <div class="flex gap-3">
+
+        <button type="button"
+                onclick="closeCreateModal()"
+                class="flex-1 rounded-xl bg-gray-100 px-4 py-3
+                       font-bold text-gray-700 transition
+                       hover:bg-gray-200 active:scale-95">
+          Cancel
+        </button>
+
+        <button id="createModalPrimary"
+                type="button"
+                class="flex-1 rounded-xl bg-gradient-to-r
+                       from-cyan-500 to-purple-600 px-4 py-3
+                       font-bold text-white shadow-lg
+                       transition hover:brightness-110 active:scale-95">
+          Try Again
+        </button>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+@keyframes createModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+</style>
+
+<script>
+let createModalAction = null;
+
+function showCreateModal(title, message, icon, buttonText, action) {
+  const modal = document.getElementById("createPermissionModal");
+
+  document.getElementById("createModalTitle").textContent = title;
+  document.getElementById("createModalMessage").textContent = message;
+  document.getElementById("createModalIcon").textContent = icon;
+  document.getElementById("createModalPrimary").textContent = buttonText;
+
+  createModalAction = action;
+
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  document.body.style.overflow = "hidden";
+}
+
+function closeCreateModal() {
+  const modal = document.getElementById("createPermissionModal");
+
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+  document.body.style.overflow = "";
+  createModalAction = null;
+}
+
+document.getElementById("createModalPrimary").onclick = function () {
+  const action = createModalAction;
+
+  closeCreateModal();
+
+  if (typeof action === "function") {
+    action();
+  }
+};
+
+document.getElementById("createPermissionModal").addEventListener(
+  "click",
+  function (event) {
+    if (event.target === this) {
+      closeCreateModal();
+    }
+  }
+);
+
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape") {
+    closeCreateModal();
+  }
+});
+</script>
+
+
+<script type="module">
+import { enableSnapRemini } from "/static/js/facefilter_pro.js";
+
+let liveHDEngine = null;
+
+window.startInsChatLiveHD = async function () {
+  const video = document.getElementById("cam");
+  const gpu = document.getElementById("gpu");
+
+  if (!video || !gpu || video.readyState < 2) {
+    throw new Error("Camera is not ready");
+  }
+
+  if (!liveHDEngine) {
+    liveHDEngine = await enableSnapRemini({
+      disableFaceMask: true,
+      enableFaceMesh: false
+    });
+  }
+
+  liveHDEngine.resume();
+  await liveHDEngine.setFilter("beauty");
+
+  window.isLiveHDActive = true;
+  return true;
+};
+
+window.stopInsChatLiveHD = function () {
+  window.isLiveHDActive = false;
+
+  if (liveHDEngine) {
+    liveHDEngine.pause();
+  }
+};
+</script>
+
+</body>
+</html>
