@@ -9,6 +9,7 @@ window.socket = socket;
 
 let pc = null;
 let localStream = null;
+let pendingIceCandidates = [];
 let chatId = window.CALL_CHAT_ID;
 let callType = window.CALL_TYPE;   // null on receiver page by default
 
@@ -39,9 +40,33 @@ const endBtn = document.getElementById("endCall");
 const callerName = document.getElementById("callerName");
 const callStatus = document.getElementById("callStatus");
 
+const callerInfo = document.getElementById("callerInfo");
+
+// Remote video display control
+function updateCallDisplay() {
+  if (callType === "video" && remoteVideo.srcObject) {
+    callerInfo.style.display = "none";
+    remoteVideo.style.filter = "none";
+    remoteVideo.style.transform = "none";
+  } else {
+    callerInfo.style.display = "flex";
+  }
+}
+
+// Remote video received
+remoteVideo.addEventListener("loadedmetadata", () => {
+  updateCallDisplay();
+});
+
+remoteVideo.addEventListener("playing", () => {
+  updateCallDisplay();
+});
+
 // ---------- HELPERS ----------
 function reset() {
   ring.pause();
+  pendingIceCandidates = [];
+
   if (pc) pc.close();
   pc = null;
 
@@ -60,6 +85,8 @@ function createPeer() {
     console.log("REMOTE STREAM RECEIVED");
 
     remoteVideo.srcObject = e.streams[0];
+
+    remoteVideo.style.display = "block";
 
     remoteVideo.play().catch(err => {
       console.log("Remote video play error:", err);
@@ -114,9 +141,6 @@ async function startOutgoing() {
   createPeer();
   localVideo.srcObject = localStream;
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
 
   // tell backend → call ringing
   console.log("EMITTING CALL REQUEST", chatId, callType);
@@ -203,20 +227,28 @@ socket.on("incoming_call", d => {
   ring.play().catch(()=>{});
 });
 
+
 socket.on("call_accepted", async (d) => {
   console.log("CALL ACCEPTED EVENT:", d);
 
-  // Caller abhi call page par nahi hai to video page kholo
   if (!window.location.pathname.startsWith("/call/")) {
-    window.location.href = `/call/${d.chat_id}?caller=1&type=${d.type}`;
+    window.location.href =
+      `/call/${d.chat_id}?caller=1&type=${d.type}`;
     return;
   }
 
   ring.pause();
-  callStatus.innerText = "Connected";
   callType = d.type;
 
-  // Agar peer abhi create nahi hua to create karo
+  // Receiver offer nahi banayega
+  if (!window.IS_CALLER) {
+    console.log("RECEIVER WAITING FOR OFFER");
+    callStatus.innerText = "Connecting...";
+    return;
+  }
+
+  callStatus.innerText = "Connecting...";
+
   if (!pc) {
     createPeer();
 
@@ -226,7 +258,10 @@ socket.on("call_accepted", async (d) => {
     });
 
     localVideo.srcObject = localStream;
-    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+    localStream.getTracks().forEach(track => {
+      pc.addTrack(track, localStream);
+    });
   }
 
   const offer = await pc.createOffer();
@@ -238,6 +273,7 @@ socket.on("call_accepted", async (d) => {
     type: d.type
   });
 });
+
 
 // offer received (receiver creates answer)
 socket.on("webrtc_offer", async d => {
@@ -265,6 +301,8 @@ socket.on("webrtc_offer", async d => {
     new RTCSessionDescription(d.offer)
   );
 
+  await applyPendingIce();
+
   const answer = await pc.createAnswer();
 
   await pc.setLocalDescription(answer);
@@ -278,23 +316,48 @@ socket.on("webrtc_offer", async d => {
 // caller receives answer
 socket.on("webrtc_answer", async d => {
   if (!pc) return;
-  await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
+
+  await pc.setRemoteDescription(
+    new RTCSessionDescription(d.answer)
+  );
+
+  await applyPendingIce();
 });
 
 // ICE exchange
 socket.on("webrtc_ice", async d => {
+  if (!pc || !d.candidate) return;
 
-    if (!pc || !d.candidate) return;
+  const candidate = new RTCIceCandidate(d.candidate);
 
-    try {
-        await pc.addIceCandidate(
-            new RTCIceCandidate(d.candidate)
-        );
-    } catch (e) {
-        console.log(e);
-    }
+  if (!pc.remoteDescription) {
+    pendingIceCandidates.push(candidate);
+    console.log("ICE QUEUED");
+    return;
+  }
 
+  try {
+    await pc.addIceCandidate(candidate);
+  } catch (e) {
+    console.log("ICE ERROR:", e);
+  }
 });
+
+async function applyPendingIce() {
+  if (!pc || !pc.remoteDescription) return;
+
+  const candidates = pendingIceCandidates;
+  pendingIceCandidates = [];
+
+  for (const candidate of candidates) {
+    try {
+      await pc.addIceCandidate(candidate);
+    } catch (e) {
+      console.log("PENDING ICE ERROR:", e);
+    }
+  }
+}
+
 
 // ================= CALL SOCKET READY =================
 
