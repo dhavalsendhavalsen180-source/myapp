@@ -299,3 +299,18 @@ def webrtc_ice(data):
     print("WEBRTC ICE:", data)
     chat_id = data.get("chat_id")
     socketio.emit("webrtc_ice", data, room=f"call_{chat_id}", include_self=False)
+
+# ================= CAMERA STATUS =================
+@socketio.on("camera_status")
+def camera_status(data):
+    chat_id = data.get("chat_id")
+
+    if not chat_id:
+        return
+
+    socketio.emit(
+        "camera_status",
+        data,
+        room=f"call_{chat_id}",
+        include_self=False
+    )

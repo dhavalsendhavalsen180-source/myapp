@@ -37,21 +37,99 @@ const acceptBtn = document.getElementById("acceptCall");
 console.log("acceptBtn =", acceptBtn);
 
 const endBtn = document.getElementById("endCall");
+
+const muteMicBtn = document.getElementById("muteMic");
+const toggleCameraBtn = document.getElementById("toggleCamera");
+
+let micMuted = false;
+let cameraOff = false;
+
+if (muteMicBtn) {
+  muteMicBtn.onclick = () => {
+    if (!localStream) return;
+
+    const tracks = localStream.getAudioTracks();
+    if (!tracks.length) return;
+
+    micMuted = !micMuted;
+
+    tracks.forEach(track => {
+      track.enabled = !micMuted;
+    });
+
+    const micIcon = document.getElementById("micIcon");
+
+    if (micIcon) {
+      micIcon.innerHTML = micMuted
+        ? '<path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9V5a3 3 0 0 0-5.83-1M5 10v2a7 7 0 0 0 11.9 5M19 10v2a7 7 0 0 1-.8 3.3M12 19v3M8 22h8M3 3l18 18"/>'
+        : '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2"/><path d="M12 19v3M8 22h8"/>';
+    }
+  };
+}
+
+if (toggleCameraBtn) {
+  toggleCameraBtn.onclick = () => {
+    if (!localStream) return;
+
+    const tracks = localStream.getVideoTracks();
+    if (!tracks.length) return;
+
+    cameraOff = !cameraOff;
+
+    tracks.forEach(track => {
+      track.enabled = !cameraOff;
+    });
+
+    socket.emit("camera_status", {
+      chat_id: chatId,
+      camera_off: cameraOff
+    });
+
+    const cameraIcon = document.getElementById("cameraIcon");
+
+    if (cameraIcon) {
+      cameraIcon.innerHTML = cameraOff
+        ? '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/><path d="M3 3l18 18"/>'
+        : '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>';
+    }
+  };
+}
+
 const callerName = document.getElementById("callerName");
 const callStatus = document.getElementById("callStatus");
 
 const callerInfo = document.getElementById("callerInfo");
 
-// Remote video display control
+
+// Remote camera status
+let remoteCameraOff = false;
+
+// Remote video and profile photo display
 function updateCallDisplay() {
-  if (callType === "video" && remoteVideo.srcObject) {
+  const showRemoteVideo =
+    callType === "video" &&
+    remoteVideo.srcObject &&
+    !remoteCameraOff;
+
+  if (showRemoteVideo) {
+    remoteVideo.style.display = "block";
     callerInfo.style.display = "none";
     remoteVideo.style.filter = "none";
     remoteVideo.style.transform = "none";
   } else {
+    remoteVideo.style.display = "none";
     callerInfo.style.display = "flex";
   }
 }
+
+// Receive remote camera status
+socket.on("camera_status", d => {
+  if (Number(d.chat_id) !== Number(chatId)) return;
+
+  remoteCameraOff = !!d.camera_off;
+  updateCallDisplay();
+});
+
 
 // Remote video received
 remoteVideo.addEventListener("loadedmetadata", () => {

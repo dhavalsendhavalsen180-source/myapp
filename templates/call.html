@@ -40,7 +40,7 @@ body{
     position:absolute;
     inset:0;
     background:rgba(0,0,0,.35);
-    backdrop-filter:blur(6px);
+    backdrop-filter:none;
 }
 
 /* ===== Caller Info ===== */
@@ -242,8 +242,36 @@ bg-gradient-to-r from-cyan-500 via-blue-600 via-purple-600 to-yellow-500">
         object-cover border-4 border-white shadow-2xl">
     </video>
 
-    <!-- Bottom Buttons -->
+<!-- Bottom Buttons -->
 <div class="absolute bottom-12 flex gap-8 z-20">
+
+    <!-- Mic Button -->
+    <button type="button" id="muteMic"
+        class="w-16 h-16 rounded-full bg-gray-700 text-white shadow-xl flex items-center justify-center">
+
+        <svg id="micIcon" xmlns="http://www.w3.org/2000/svg"
+            width="26" height="26" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"/>
+            <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
+            <path d="M12 19v3M8 22h8"/>
+        </svg>
+    </button>
+
+    <!-- Camera Button -->
+    <button type="button" id="toggleCamera"
+        class="w-16 h-16 rounded-full bg-gray-700 text-white shadow-xl flex items-center justify-center">
+
+        <svg id="cameraIcon" xmlns="http://www.w3.org/2000/svg"
+            width="26" height="26" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="6" width="13" height="12" rx="2"/>
+            <path d="m16 10 5-3v10l-5-3z"/>
+        </svg>
+    </button>
+
 
 {% if not caller %}
 <button type="button" id="acceptCall"
