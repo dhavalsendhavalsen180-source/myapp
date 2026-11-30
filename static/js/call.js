@@ -33,6 +33,28 @@ const ice = {
 const ring = new Audio("/static/sounds/inschat.mp3");
 ring.loop = true;
 
+try {
+    const savedIncomingCall = JSON.parse(
+        sessionStorage.getItem("inschat_incoming_call") || "null"
+    );
+
+    if (
+        savedIncomingCall &&
+        Number(savedIncomingCall.chat_id) === Number(chatId) &&
+        Date.now() - Number(savedIncomingCall.time) < 30000
+    ) {
+        callType = savedIncomingCall.type || callType;
+
+        ring.play().catch((e) => {
+            console.log("Incoming ringtone blocked:", e);
+        });
+    }
+
+    sessionStorage.removeItem("inschat_incoming_call");
+} catch (e) {
+    console.log("Incoming call restore failed:", e);
+}
+
 const overlay = document.getElementById("callOverlay");
 const localVideo = document.getElementById("localVideo");
 const remoteVideo = document.getElementById("remoteVideo");

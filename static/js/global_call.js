@@ -65,12 +65,15 @@ if (window.parent !== window) {
 
             if (!d || !d.chat_id) return;
 
-            const ring = new Audio("/static/sounds/inschat.mp3");
-            ring.loop = true;
-
-            ring.play().catch((e) => {
-                console.log("Ring blocked:", e);
-            });
+            try {
+                sessionStorage.setItem("inschat_incoming_call", JSON.stringify({
+                    chat_id: d.chat_id,
+                    type: d.type || "audio",
+                    time: Date.now()
+                }));
+            } catch (e) {
+                console.log("Incoming call storage failed:", e);
+            }
 
             window.location.href =
                 "/call/" + d.chat_id +
