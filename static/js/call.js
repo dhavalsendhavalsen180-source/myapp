@@ -10,6 +10,10 @@ window.socket = socket;
 let pc = null;
 let localStream = null;
 let pendingIceCandidates = [];
+let iceRestarting = false;
+let iceRestartAttempts = 0;
+let iceRestartTimer = null;
+let iceRestartTimeout = null;
 let chatId = window.CALL_CHAT_ID;
 let callType = window.CALL_TYPE;   // null on receiver page by default
 
@@ -97,9 +101,15 @@ if (toggleCameraBtn) {
 
 const callerName = document.getElementById("callerName");
 const callStatus = document.getElementById("callStatus");
-
+const networkStatus = document.getElementById("networkStatus");
 const callerInfo = document.getElementById("callerInfo");
 
+function setNetworkStatus(message, visible = true) {
+  if (!networkStatus) return;
+
+  networkStatus.textContent = message;
+  networkStatus.style.display = visible ? "block" : "none";
+}
 
 // Remote camera status
 let remoteCameraOff = false;
@@ -145,12 +155,47 @@ function reset() {
   ring.pause();
   pendingIceCandidates = [];
 
+  clearTimeout(iceRestartTimer);
+  clearTimeout(iceRestartTimeout);
+  iceRestarting = false;
+  iceRestartAttempts = 0;
+
   if (pc) pc.close();
   pc = null;
 
   if (localStream) {
     localStream.getTracks().forEach(t => t.stop());
     localStream = null;
+  }
+}
+
+async function restartCallConnection() {
+  if (!window.IS_CALLER || !pc || !socket.connected) return;
+  if (iceRestarting || iceRestartAttempts >= 3) return;
+
+  iceRestarting = true;
+  clearTimeout(iceRestartTimeout);
+  iceRestartTimeout = setTimeout(() => {
+    iceRestarting = false;
+    setNetworkStatus("Poor Network");
+  }, 10000);
+  iceRestartAttempts++;
+
+  try {
+    setNetworkStatus("Reconnecting...");
+
+    const offer = await pc.createOffer({ iceRestart: true });
+    await pc.setLocalDescription(offer);
+
+    socket.emit("webrtc_offer", {
+      chat_id: chatId,
+      offer: pc.localDescription,
+      type: callType
+    });
+
+  } catch (e) {
+    console.error("ICE RESTART ERROR:", e);
+    iceRestarting = false;
   }
 }
 
@@ -186,19 +231,54 @@ function createPeer() {
   };
 
   pc.oniceconnectionstatechange = () => {
-      console.log("ICE STATE:", pc.iceConnectionState);
+    if (!pc) return;
+
+    const state = pc.iceConnectionState;
+    console.log("ICE STATE:", state);
+
+    if (state === "checking") {
+      setNetworkStatus("Connecting...");
+    } else if (state === "connected" || state === "completed") {
+      clearTimeout(iceRestartTimer);
+      iceRestarting = false;
+      iceRestartAttempts = 0;
+      setNetworkStatus("Connected");
+      setTimeout(() => setNetworkStatus("", false), 2000);
+    } else if (state === "disconnected") {
+      setNetworkStatus("Reconnecting...");
+
+      if (window.IS_CALLER) {
+        clearTimeout(iceRestartTimer);
+
+        iceRestartTimer = setTimeout(() => {
+          if (pc && pc.iceConnectionState === "disconnected") {
+            restartCallConnection();
+          }
+        }, 4000);
+      }
+    } else if (state === "failed") {
+      setNetworkStatus("Poor Network");
+
+      if (window.IS_CALLER) {
+        clearTimeout(iceRestartTimer);
+
+        iceRestartTimer = setTimeout(() => {
+          restartCallConnection();
+        }, 2000);
+      }
+    }
   };
+
   pc.onconnectionstatechange = () => {
+    if (!pc) return;
 
     console.log("STATE:", pc.connectionState);
 
-    if (
-      pc.connectionState === "failed" ||
-      pc.connectionState === "closed"
-    ) {
-      endCall();
+    if (pc.connectionState === "disconnected") {
+      setNetworkStatus("Reconnecting...");
+    } else if (pc.connectionState === "failed") {
+      setNetworkStatus("Poor Network");
     }
-
   };
 
 }
@@ -381,6 +461,10 @@ socket.on("webrtc_offer", async d => {
 
   await applyPendingIce();
 
+  iceRestarting = false;
+  clearTimeout(iceRestartTimer);
+  clearTimeout(iceRestartTimeout);
+
   const answer = await pc.createAnswer();
 
   await pc.setLocalDescription(answer);
@@ -400,6 +484,9 @@ socket.on("webrtc_answer", async d => {
   );
 
   await applyPendingIce();
+  iceRestarting = false;
+  clearTimeout(iceRestartTimer);
+  clearTimeout(iceRestartTimeout);
 });
 
 // ICE exchange
