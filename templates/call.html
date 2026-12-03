@@ -318,6 +318,99 @@ transform:translate(250px,180px);
     }
 }
 
+/* ===== INSCHAT NEON PREMIUM HEADER ===== */
+
+#inschatCallHeader {
+    position: absolute;
+    top: max(22px, env(safe-area-inset-top));
+    left: 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 16px 9px 9px;
+    border: 1px solid rgba(0,220,255,.55);
+    border-radius: 22px;
+    background: rgba(5,12,35,.62);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow:
+        0 0 12px rgba(0,210,255,.35),
+        0 0 25px rgba(120,60,255,.25);
+    z-index: 40;
+}
+
+.inschat-brand-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 15px;
+    color: white;
+    font-size: 19px;
+    background: linear-gradient(135deg,#00d9ff,#315cff,#a333ff);
+    box-shadow: 0 0 18px rgba(0,190,255,.55);
+}
+
+.inschat-brand-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.inschat-brand-name {
+    color: white;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: .4px;
+}
+
+.inschat-brand-subtitle {
+    color: #8deaff;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+/* ===== INSCHAT FULL SCREEN NEON FRAME ===== */
+
+#callOverlay {
+    overflow: hidden;
+}
+
+#callOverlay .inschat-neon-frame {
+    position: absolute;
+    inset: 7px;
+    border: 2px solid transparent;
+    border-radius: 28px;
+    background:
+        linear-gradient(transparent,transparent) padding-box,
+        linear-gradient(
+            135deg,
+            #00eaff,
+            #315cff,
+            #a333ff,
+            #00eaff
+        ) border-box;
+    box-shadow:
+        0 0 12px rgba(0,220,255,.45),
+        0 0 28px rgba(100,60,255,.30),
+        inset 0 0 18px rgba(0,220,255,.08);
+    pointer-events: none;
+    z-index: 25;
+    animation: inschatNeonPulse 3s ease-in-out infinite alternate;
+}
+
+@keyframes inschatNeonPulse {
+    from {
+        filter: brightness(.8);
+    }
+    to {
+        filter: brightness(1.35);
+    }
+}
+
 </style>
 
 <script src="https://cdn.tailwindcss.com"></script>
@@ -325,7 +418,21 @@ transform:translate(250px,180px);
 <div id="callOverlay"
 class="fixed inset-0 flex flex-col items-center justify-center overflow-hidden
 bg-gradient-to-r from-cyan-500 via-blue-600 via-purple-600 to-yellow-500">
- 
+
+<!-- InsChat Premium Header -->
+<div id="inschatCallHeader">
+    <div class="inschat-brand-icon">
+        <span>▶</span>
+    </div>
+
+    <div class="inschat-brand-info">
+        <div class="inschat-brand-name">InsChat</div>
+        <div class="inschat-brand-subtitle">Video Call</div>
+    </div>
+</div>
+
+<div class="inschat-neon-frame"></div> 
+
     <!-- Animated background -->
     <div class="absolute w-96 h-96 rounded-full bg-white/10 blur-3xl animate-pulse"></div>
     <div class="absolute bottom-0 right-0 w-80 h-80 rounded-full bg-pink-500/20 blur-3xl animate-pulse"></div>
