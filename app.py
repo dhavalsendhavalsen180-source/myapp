@@ -27,6 +27,8 @@ from routes.profile import profile_bp
 from routes.explore import explore_bp
 from routes.reels import reels_bp, init_reels_db
 from routes.create import create_bp
+from routes.editor_temp_cleanup import start_editor_temp_cleanup_worker
+from routes.editor_temp_cleanup import schedule_editor_temp_cleanup
 from routes.editor import editor_bp
 from routes.stories import stories_bp
 from routes.messages_socket import messages_bp
@@ -52,6 +54,9 @@ app.config["GOOGLE_CLIENT_ID"] = os.environ.get("GOOGLE_CLIENT_ID")
 app.config["GOOGLE_CLIENT_SECRET"] = os.environ.get("GOOGLE_CLIENT_SECRET")
 
 socketio.init_app(app)
+
+# EDITOR TEMP AUTO CLEANUP WORKER
+start_editor_temp_cleanup_worker()
 
 # DATABASE INIT
 auth_backend.init_users_db()

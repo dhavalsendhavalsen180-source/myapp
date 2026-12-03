@@ -472,7 +472,7 @@ def publish():
         dest = os.path.join(dest_folder, dest_name)
 
         try:
-            os.replace(src, dest)
+            shutil.copy2(src, dest)
         except:
             shutil.copy(src, dest)
 # --------------------------
@@ -657,6 +657,8 @@ def publish():
             conn.commit()
             conn.close()
 
+            schedule_editor_temp_cleanup(media_path)
+
             flash("Reel published successfully!", "success")
             return redirect("/reels")
 
@@ -734,6 +736,8 @@ def publish():
 
             conn.commit()
             conn.close()
+
+            schedule_editor_temp_cleanup(media_path)
 
             flash("Story uploaded successfully!", "success")
             return redirect("/posts/feed")
@@ -854,6 +858,8 @@ def publish():
 
         conn.commit()
         conn.close()
+
+        schedule_editor_temp_cleanup(media_path)
 
         flash("Post published successfully!", "success")
         return redirect("/posts/feed")

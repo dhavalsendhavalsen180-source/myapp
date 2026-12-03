@@ -84,6 +84,14 @@
         allow="camera; microphone; geolocation">
     </iframe>
 
+    <iframe
+        id="tab-messages"
+        class="inschat-tab-frame"
+        src="/messages"
+        title="Messages"
+        allow="camera; microphone; geolocation">
+    </iframe>
+
 </div>
 
 <!-- SHARED SOCKET.IO FOR INSCHAT -->
@@ -104,7 +112,8 @@
         feed: document.getElementById("tab-feed"),
         explore: document.getElementById("tab-explore"),
         reels: document.getElementById("tab-reels"),
-        profile: document.getElementById("tab-profile")
+        profile: document.getElementById("tab-profile"),
+        messages: document.getElementById("tab-messages")
     };
 
     let activeTab = "feed";

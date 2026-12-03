@@ -9,7 +9,8 @@
         feed: "/posts/feed",
         explore: "/explore",
         reels: "/reels/",
-        profile: "/profile/"
+        profile: "/profile/",
+        messages: "/messages"
     };
 
     function getTab(url) {
@@ -19,6 +20,7 @@
         if (path === "/explore" || path === "/explore/") return "explore";
         if (path === "/reels" || path === "/reels/") return "reels";
         if (path.startsWith("/profile/")) return "profile";
+        if (path === "/messages" || path.startsWith("/messages/")) return "messages";
 
         return null;
     }
