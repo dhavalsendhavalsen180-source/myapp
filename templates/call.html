@@ -373,44 +373,6 @@ transform:translate(250px,180px);
     text-transform: uppercase;
 }
 
-/* ===== INSCHAT FULL SCREEN NEON FRAME ===== */
-
-#callOverlay {
-    overflow: hidden;
-}
-
-#callOverlay .inschat-neon-frame {
-    position: absolute;
-    inset: 7px;
-    border: 2px solid transparent;
-    border-radius: 28px;
-    background:
-        linear-gradient(transparent,transparent) padding-box,
-        linear-gradient(
-            135deg,
-            #00eaff,
-            #315cff,
-            #a333ff,
-            #00eaff
-        ) border-box;
-    box-shadow:
-        0 0 12px rgba(0,220,255,.45),
-        0 0 28px rgba(100,60,255,.30),
-        inset 0 0 18px rgba(0,220,255,.08);
-    pointer-events: none;
-    z-index: 25;
-    animation: inschatNeonPulse 3s ease-in-out infinite alternate;
-}
-
-@keyframes inschatNeonPulse {
-    from {
-        filter: brightness(.8);
-    }
-    to {
-        filter: brightness(1.35);
-    }
-}
-
 </style>
 
 <script src="https://cdn.tailwindcss.com"></script>
@@ -430,8 +392,6 @@ bg-gradient-to-r from-cyan-500 via-blue-600 via-purple-600 to-yellow-500">
         <div class="inschat-brand-subtitle">Video Call</div>
     </div>
 </div>
-
-<div class="inschat-neon-frame" style="display:none;"></div>
 
     <!-- Animated background -->
     <div class="absolute w-96 h-96 rounded-full bg-white/10 blur-3xl animate-pulse"></div>
