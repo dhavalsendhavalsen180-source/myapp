@@ -316,10 +316,17 @@ function createPeer() {
 async function startOutgoing() {
   console.log("startOutgoing() called");
   try {
+
     localStream = await navigator.mediaDevices.getUserMedia({
-      audio:true,
-      video: callType === "video"
+      audio: true,
+      video: callType === "video" ? {
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
+        facingMode: "user"
+      } : false
     });
+
   } catch {
     alert("Mic / Camera permission required");
     return;
@@ -350,7 +357,12 @@ if (acceptBtn) {
     try {
       localStream = await navigator.mediaDevices.getUserMedia({
         audio: true,
-        video: callType === "video"
+        video: callType === "video" ? {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, max: 30 },
+          facingMode: "user"
+        } : false
       });
 
       console.log("MEDIA ACCESS GRANTED");
@@ -441,7 +453,12 @@ socket.on("call_accepted", async (d) => {
 
     localStream = await navigator.mediaDevices.getUserMedia({
       audio: true,
-      video: d.type === "video"
+      video: d.type === "video" ? {
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
+        facingMode: "user"
+      } : false
     });
 
     localVideo.srcObject = localStream;
@@ -474,7 +491,12 @@ socket.on("webrtc_offer", async d => {
 
     localStream = await navigator.mediaDevices.getUserMedia({
       audio: true,
-      video: d.type === "video"
+      video: d.type === "video" ? {
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
+        facingMode: "user"
+      } : false
     });
 
     localVideo.srcObject = localStream;
