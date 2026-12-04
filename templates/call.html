@@ -33,6 +33,57 @@ body{
     image-rendering:auto;
 }
 
+/* ===== INSCHAT 3 LAYER SYSTEM ===== */
+
+/* Layer 1: Background */
+#callOverlay {
+    position: relative;
+    isolation: isolate;
+}
+
+/* Layer 2: Video */
+#remoteVideo {
+    position: absolute;
+    inset: 0;
+    z-index: 5 !important;
+}
+
+/* Dark overlay: video ke neeche */
+#callDarkOverlay {
+    z-index: 2;
+    pointer-events: none;
+}
+
+/* Animated glow stays behind video */
+#callOverlay > div.absolute.w-96 {
+    z-index: 0;
+    pointer-events: none;
+}
+
+#callOverlay > div.absolute.bottom-0.right-0 {
+    z-index: 0;
+    pointer-events: none;
+}
+
+/* Layer 3: Branding */
+#inschatCallHeader {
+    position: absolute;
+    z-index: 40 !important;
+}
+
+#callOverlay .inschat-neon-frame {
+    z-index: 30 !important;
+    pointer-events: none;
+}
+
+#localVideo {
+    z-index: 20 !important;
+}
+
+#callOverlay > div.absolute.bottom-12 {
+    z-index: 35 !important;
+}
+
 /* ===== Dark Overlay ===== */
 
 #callOverlay::after{
@@ -204,7 +255,7 @@ transform:translate(250px,180px);
     height: 100%;
     object-fit: cover !important;
     background: #050713;
-    z-index: 0;
+    z-index: 5;
 }
 
 /* Remove extra dark pseudo layer */
@@ -445,7 +496,8 @@ bg-gradient-to-r from-cyan-500 via-blue-600 via-purple-600 to-yellow-500">
     </video>
 
     <!-- Dark Overlay -->
-    <div class="absolute inset-0 bg-black/30"></div>
+    <div id="callDarkOverlay"
+         class="absolute inset-0 bg-black/30"></div>
 
 <!-- Network Connection Status -->
 <div id="networkStatus"
