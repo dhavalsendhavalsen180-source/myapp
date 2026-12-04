@@ -264,6 +264,13 @@ function createPeer() {
       clearTimeout(iceRestartTimer);
       iceRestarting = false;
       iceRestartAttempts = 0;
+      if (callType === "video") {
+        const header = document.getElementById("inschatCallHeader");
+        const frame = document.querySelector(".inschat-neon-frame");
+
+        if (header) header.style.display = "flex";
+        if (frame) frame.style.display = "block";
+      }
       setNetworkStatus("Connected");
       setTimeout(() => setNetworkStatus("", false), 2000);
     } else if (state === "disconnected") {
