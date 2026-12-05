@@ -127,6 +127,7 @@ let currentFacingMode = "user";
 let switchingCamera = false;
 
 if (switchCameraBtn) {
+  alert("BACK CAMERA BUTTON CLICKED");
   switchCameraBtn.onclick = async () => {
     if (!localStream || !pc || callType !== "video") return;
     if (switchingCamera) return;
