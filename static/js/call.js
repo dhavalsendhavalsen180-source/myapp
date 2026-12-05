@@ -121,6 +121,86 @@ if (toggleCameraBtn) {
   };
 }
 
+// ---------- FRONT / BACK CAMERA SWITCH ----------
+const switchCameraBtn = document.getElementById("switchCamera");
+let currentFacingMode = "user";
+let switchingCamera = false;
+
+if (switchCameraBtn) {
+  switchCameraBtn.onclick = async () => {
+    if (!localStream || !pc || callType !== "video") return;
+    if (switchingCamera) return;
+
+    switchingCamera = true;
+    switchCameraBtn.disabled = true;
+
+    let newTrack = null;
+
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, max: 30 },
+          facingMode: {
+            ideal: currentFacingMode === "user" ? "environment" : "user"
+          }
+        }
+      });
+
+      newTrack = newStream.getVideoTracks()[0];
+
+      if (!newTrack) {
+        throw new Error("Camera track not found");
+      }
+
+      const videoSender = pc.getSenders().find(
+        sender => sender.track && sender.track.kind === "video"
+      );
+
+      if (!videoSender) {
+        throw new Error("Video sender not found");
+      }
+
+      await videoSender.replaceTrack(newTrack);
+
+      const oldTrack = localStream.getVideoTracks()[0];
+
+      if (oldTrack) {
+        localStream.removeTrack(oldTrack);
+      }
+
+      localStream.addTrack(newTrack);
+      newTrack.enabled = !cameraOff;
+
+      if (oldTrack) {
+        oldTrack.stop();
+      }
+
+      localVideo.srcObject = localStream;
+      localVideo.play().catch(() => {});
+
+      currentFacingMode =
+        currentFacingMode === "user" ? "environment" : "user";
+
+      console.log("INSCHAT CAMERA SWITCHED:", currentFacingMode);
+
+    } catch (error) {
+      console.error("CAMERA SWITCH ERROR:", error);
+
+      if (newTrack) newTrack.stop();
+
+      if (callStatus) {
+        callStatus.innerText = "Camera switch failed";
+      }
+    } finally {
+      switchingCamera = false;
+      switchCameraBtn.disabled = false;
+    }
+  };
+}
+
 const callerName = document.getElementById("callerName");
 const callStatus = document.getElementById("callStatus");
 const networkStatus = document.getElementById("networkStatus");
